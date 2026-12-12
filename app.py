@@ -231,7 +231,9 @@ menu = st.sidebar.radio(
 )
 
 st.sidebar.markdown("---")
-st.sidebar.caption("Pengolahan Citra Digital")
+st.sidebar.caption("TUGAS PROYEK UAS - Pengolahan Citra Digital")
+st.sidebar.caption("ARINI OKTAVIANA RAMADHANI - 241011403014")
+
 
 
 # ==========================================
