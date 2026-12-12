@@ -2,13 +2,16 @@
 import streamlit as st
 import torch
 from PIL import Image, ImageDraw
+from huggingface_hub import hf_hub_download
+
 from torchvision.models.detection import fasterrcnn_resnet50_fpn
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 from torchvision.transforms import functional as F
 
-# ==================================
-# KONFIGURASI APLIKASI
-# ==================================
+
+# ==========================================
+# 1. KONFIGURASI APLIKASI
+# ==========================================
 
 st.set_page_config(
     page_title="Deteksi Penyakit Daun Tomat",
@@ -16,20 +19,28 @@ st.set_page_config(
     layout="wide"
 )
 
-MODEL_PATH = "best_model.pth"
+REPO_ID = "arini-0110/deteksi-penyakit-daun-tomat"
+MODEL_FILENAME = "best_model.pth"
 
 device = torch.device("cpu")
 
 
-# ==================================
-# MEMUAT MODEL
-# ==================================
+# ==========================================
+# 2. MEMUAT MODEL DARI HUGGING FACE
+# ==========================================
 
 @st.cache_resource
 def load_model():
 
+    # Download model dari Hugging Face
+    model_path = hf_hub_download(
+        repo_id=REPO_ID,
+        filename=MODEL_FILENAME
+    )
+
+    # Membaca checkpoint
     checkpoint = torch.load(
-        MODEL_PATH,
+        model_path,
         map_location=device,
         weights_only=False
     )
@@ -38,16 +49,24 @@ def load_model():
 
     num_classes = len(class_names) + 1
 
-    model = fasterrcnn_resnet50_fpn(weights=None)
+    # Membuat arsitektur Faster R-CNN
+    model = fasterrcnn_resnet50_fpn(
+        weights=None
+    )
 
-    in_features = model.roi_heads.box_predictor.cls_score.in_features
+    in_features = (
+        model.roi_heads.box_predictor.cls_score.in_features
+    )
 
     model.roi_heads.box_predictor = FastRCNNPredictor(
         in_features,
         num_classes
     )
 
-    model.load_state_dict(checkpoint["model_state_dict"])
+    # Memuat bobot hasil training
+    model.load_state_dict(
+        checkpoint["model_state_dict"]
+    )
 
     model.to(device)
     model.eval()
@@ -55,9 +74,9 @@ def load_model():
     return model, class_names
 
 
-# ==================================
-# FUNGSI DETEKSI
-# ==================================
+# ==========================================
+# 3. FUNGSI DETEKSI PENYAKIT
+# ==========================================
 
 def deteksi_penyakit(image, threshold):
 
@@ -77,7 +96,9 @@ def deteksi_penyakit(image, threshold):
 
     daftar_hasil = []
 
-    for box, label, score in zip(boxes, labels, scores):
+    for box, label, score in zip(
+        boxes, labels, scores
+    ):
 
         confidence = score.item()
 
@@ -93,13 +114,17 @@ def deteksi_penyakit(image, threshold):
 
         x1, y1, x2, y2 = box.tolist()
 
+        # Membuat bounding box
         draw.rectangle(
             [x1, y1, x2, y2],
             outline="red",
             width=4
         )
 
-        teks = f"{nama_penyakit} ({confidence * 100:.2f}%)"
+        teks = (
+            f"{nama_penyakit} "
+            f"({confidence * 100:.2f}%)"
+        )
 
         draw.text(
             (x1, max(0, y1 - 20)),
@@ -107,40 +132,48 @@ def deteksi_penyakit(image, threshold):
             fill="red"
         )
 
-        daftar_hasil.append(
-            f"- {nama_penyakit} | Confidence: {confidence * 100:.2f}%"
-        )
+        daftar_hasil.append({
+            "penyakit": nama_penyakit,
+            "confidence": confidence * 100
+        })
 
     return hasil_gambar, daftar_hasil
 
 
-# ==================================
-# TAMPILAN WEBSITE
-# ==================================
+# ==========================================
+# 4. TAMPILAN UTAMA WEBSITE
+# ==========================================
 
 st.title("🍅 Deteksi Penyakit Daun Tomat")
 
 st.write(
-    "Aplikasi ini digunakan untuk mendeteksi penyakit "
-    "pada daun tomat menggunakan metode Faster R-CNN ResNet50."
+    "Aplikasi ini menggunakan metode Faster R-CNN "
+    "ResNet50 FPN untuk mendeteksi penyakit pada "
+    "daun tomat berdasarkan gambar yang diunggah."
 )
 
-st.info(
-    "Silakan unggah gambar daun tomat untuk melakukan proses deteksi."
-)
+st.divider()
 
 # Memuat model
 try:
-    model, class_names = load_model()
+    with st.spinner("Memuat model deteksi..."):
+        model, class_names = load_model()
+
+    st.success("Model berhasil dimuat!")
 
 except Exception as e:
     st.error(f"Gagal memuat model: {e}")
     st.stop()
 
 
-# Upload gambar
+# ==========================================
+# 5. UPLOAD GAMBAR
+# ==========================================
+
+st.subheader("Upload Gambar Daun Tomat")
+
 uploaded_file = st.file_uploader(
-    "Upload gambar daun tomat",
+    "Pilih gambar daun tomat",
     type=["jpg", "jpeg", "png"]
 )
 
@@ -153,49 +186,73 @@ threshold = st.slider(
 )
 
 
-# Proses deteksi
+# ==========================================
+# 6. PROSES DETEKSI
+# ==========================================
+
 if uploaded_file is not None:
 
-    image = Image.open(uploaded_file)
+    image = Image.open(uploaded_file).convert("RGB")
 
-    st.subheader("Gambar yang Diunggah")
-    st.image(image, use_container_width=True)
+    col1, col2 = st.columns(2)
 
-    if st.button("Deteksi Penyakit", type="primary"):
+    with col1:
+        st.subheader("Gambar Asli")
+        st.image(
+            image,
+            use_container_width=True
+        )
 
-        with st.spinner("Sedang mendeteksi penyakit..."):
+    if st.button(
+        "🔍 Deteksi Penyakit",
+        type="primary"
+    ):
+
+        with st.spinner("Sedang melakukan deteksi..."):
 
             hasil_gambar, daftar_hasil = deteksi_penyakit(
                 image,
                 threshold
             )
 
-        st.subheader("Hasil Deteksi")
+        with col2:
+            st.subheader("Hasil Deteksi")
+            st.image(
+                hasil_gambar,
+                use_container_width=True
+            )
 
-        st.image(
-            hasil_gambar,
-            caption="Hasil Deteksi dengan Bounding Box",
-            use_container_width=True
-        )
+        st.divider()
+        st.subheader("Hasil Identifikasi")
 
         if daftar_hasil:
 
-            st.success("Deteksi berhasil dilakukan!")
+            st.success(
+                f"Berhasil mendeteksi {len(daftar_hasil)} objek."
+            )
 
-            for hasil in daftar_hasil:
-                st.write(hasil)
+            for i, hasil in enumerate(daftar_hasil, start=1):
+
+                st.write(
+                    f"**{i}. {hasil['penyakit']}**"
+                )
+
+                st.write(
+                    f"Confidence: "
+                    f"{hasil['confidence']:.2f}%"
+                )
 
         else:
 
             st.warning(
                 "Tidak ditemukan objek dengan confidence "
-                "di atas nilai threshold."
+                "di atas threshold yang ditentukan."
             )
 
 
-# ==================================
-# INFORMASI MODEL
-# ==================================
+# ==========================================
+# 7. INFORMASI MODEL
+# ==========================================
 
 st.divider()
 
@@ -203,9 +260,10 @@ st.subheader("Informasi Model")
 
 st.write("**Metode:** Faster R-CNN ResNet50 FPN")
 st.write("**Dataset:** Tomato Leaf Diseases")
-st.write("**Jumlah Kelas:** 10 kategori")
-st.write("**Model:** Best Model hasil training")
+st.write("**Jumlah Kategori:** 10 kelas")
+st.write("**Bobot Model:** Best Model hasil training")
+st.write("**Pemrosesan:** CPU")
 
 st.caption(
-    "Aplikasi UAS Citra Digital - Deteksi Penyakit Daun Tomat"
+    "UAS Citra Digital - Deteksi Penyakit Daun Tomat"
 )
