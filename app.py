@@ -491,9 +491,9 @@ elif menu == "Tentang Aplikasi":
 
     st.markdown("### Pengembang")
 
-    st.write("**Nama:** Arini")
-    st.write("**NIM:** Isi NIM kamu")
-    st.write("**Kelas:** Isi kelas kamu")
+    st.write("**Nama:** Arini Oktaviana Ramadhani")
+    st.write("**NIM:** 241011403014")
+    st.write("**Kelas:** 05TPLP016")
     st.write("**Program Studi:** Teknik Informatika")
     st.write("**Universitas:** Universitas Pamulang")
 
